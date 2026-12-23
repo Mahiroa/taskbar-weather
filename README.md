@@ -4,10 +4,11 @@
 
 # TaskbarWeather
 
-**轻量、原生、高颜值的 Windows 11 多显示器任务栏天气组件**
+**轻量、原生、高颜值的 Windows 11 多显示器任务栏天气组件**  
+**专为替换 Windows 原生高开销、卡顿的小组件天气功能而生**
 
 基于 **C++20 + Win32 + Direct2D / DirectWrite + WinHTTP** 原生开发  
-静态链接 CRT · 单文件绿色运行 · 零 .NET / Electron / WebView2 依赖
+静态链接 CRT · 单文件绿色运行 · 告别 WebView2 / Widgets.exe 卡顿与百兆级内存占用
 
 <p>
   <img src="https://img.shields.io/badge/Platform-Windows%2011%20%7C%2010-0078D4?style=flat-square&logo=windows&logoColor=white" alt="Windows 11 | 10" />
@@ -23,6 +24,7 @@
 </p>
 
 <p>
+  <a href="#-开发初衷替换-windows-原生小组件天气">开发初衷</a> ·
   <a href="#-核心亮点">核心亮点</a> ·
   <a href="#-实机界面预览">实机预览</a> ·
   <a href="#-多数据源对比">数据源</a> ·
@@ -36,10 +38,15 @@
 
 ---
 
-## ✨ 为什么选择 TaskbarWeather？
+## ✨ 开发初衷：替换 Windows 原生小组件天气
 
-很多桌面天气工具动辄占用上百 MB 内存，依赖 Electron 或 WebView2，且在多显示器、副屏负坐标和混合 DPI 环境下容易错位。  
-**TaskbarWeather** 选择回归 Windows 原生：用纯 **C++20 + Direct2D** 打造丝滑、精致、几乎零存在感却随时触手可及的任务栏天气体验。
+Windows 11 自带的任务栏天气依赖 **Widgets（小组件）+ WebView2** 网页内核：
+
+- 🐘 **资源开销高**：后台常驻进程动辄占用上百 MB 内存，持续拖慢低配与多屏设备。
+- 🐢 **响应卡顿迟缓**：悬停展开往往白屏转圈、掉帧严重，还夹杂大量不想看的新闻资讯流。
+- 🖥️ **多屏体验糟糕**：难以自由指定只在副屏显示，在负坐标副屏与混合 DPI 环境下体验割裂。
+
+因此诞生了 **TaskbarWeather**：**纯粹为了替换 Windows 原生高开销、卡顿的小组件天气功能**，让你关掉系统小组件后，依然拥有丝滑、干净、几乎零开销且真正懂多显示器的任务栏天气体验——纯 **C++20 + Direct2D** 原生打造，没有 WebView2、没有资讯流广告、只有即悬即开的天气。
 
 <div align="center">
   <img src="docs/assets/promo-themes.jpg" alt="日夜双主题与 24 小时温度曲线概念插画" width="100%" />

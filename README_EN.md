@@ -4,10 +4,11 @@
 
 # TaskbarWeather
 
-**Ultra-lightweight, native Windows 11 multi-monitor taskbar weather widget**
+**Ultra-lightweight, native Windows 11 multi-monitor taskbar weather widget**  
+**Purpose-built to replace Windows' sluggish, high-overhead native Widgets weather**
 
 Built natively with **C++20 + Win32 + Direct2D / DirectWrite + WinHTTP**  
-Statically linked CRT · Single-file portable · Zero .NET / Electron / WebView2 dependencies
+Statically linked CRT · Single-file portable · Zero WebView2 / Widgets.exe bloat or news feed clutter
 
 <p>
   <img src="https://img.shields.io/badge/Platform-Windows%2011%20%7C%2010-0078D4?style=flat-square&logo=windows&logoColor=white" alt="Windows 11 | 10" />
@@ -23,6 +24,7 @@ Statically linked CRT · Single-file portable · Zero .NET / Electron / WebView2
 </p>
 
 <p>
+  <a href="#-why-replace-windows-native-widgets-weather">Why</a> ·
   <a href="#-highlights">Highlights</a> ·
   <a href="#-screenshots">Screenshots</a> ·
   <a href="#-weather-providers">Providers</a> ·
@@ -36,10 +38,15 @@ Statically linked CRT · Single-file portable · Zero .NET / Electron / WebView2
 
 ---
 
-## ✨ Why TaskbarWeather?
+## ✨ Why Replace Windows Native Widgets Weather?
 
-Many desktop weather utilities pull in Electron or WebView2, consume hundreds of MB of RAM, and struggle with multi-monitor layouts, negative virtual coordinates, and mixed-DPI displays.  
-**TaskbarWeather** goes back to native Windows engineering: pure **C++20 + Direct2D** for crisp rendering, tiny memory footprint, and effortless multi-monitor ergonomics.
+Windows 11's built-in taskbar weather runs on **Widgets + WebView2**:
+
+- 🐘 **Heavy resource usage**: Background WebView2 processes easily consume hundreds of MB of RAM.
+- 🐢 **Laggy & sluggish UX**: Hovering often causes blank flashes, stutter, slow rendering, and unwanted news feeds.
+- 🖥️ **Poor multi-monitor control**: No clean way to keep weather strictly on secondary monitors, with rough negative-coordinate and mixed-DPI support.
+
+**TaskbarWeather** was created specifically to **replace Windows' heavy, laggy native Widgets weather feature**. Turn off Windows Widgets and enjoy an instant, ad-free, multi-monitor-friendly taskbar weather widget built in pure **C++20 + Direct2D** — only a few MB of RAM, 0.0% idle CPU.
 
 <div align="center">
   <img src="docs/assets/promo-themes.jpg" alt="Day and Night Themes with 24-Hour Temperature Curve" width="100%" />
