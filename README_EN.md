@@ -49,8 +49,8 @@ Windows 11's built-in taskbar weather runs on **Widgets + WebView2**:
 **TaskbarWeather** was created specifically to **replace Windows' heavy, laggy native Widgets weather feature**. Turn off Windows Widgets and enjoy an instant, ad-free, multi-monitor-friendly taskbar weather widget built in pure **C++20 + Direct2D** — only a few MB of RAM, 0.0% idle CPU.
 
 <div align="center">
-  <img src="docs/assets/promo-themes.jpg" alt="Day and Night Themes with 24-Hour Temperature Curve" width="100%" />
-  <sub><em>Day &amp; Night Themes · Smooth 24-Hour Temperature Spline · Follows Windows 11 Light / Dark System Theme</em></sub>
+  <img src="docs/assets/promo-themes.jpg" alt="Day and Night Themes with Real Hover Weather Popups" width="100%" />
+  <sub><em>Real Light &amp; Dark Hover Popups · 24-Hour Temperature Spline · 7-Day Range Bars · Follows Windows 11 System Theme</em></sub>
 </div>
 
 ---

@@ -49,8 +49,8 @@ Windows 11 自带的任务栏天气依赖 **Widgets（小组件）+ WebView2** �
 因此诞生了 **TaskbarWeather**：**纯粹为了替换 Windows 原生高开销、卡顿的小组件天气功能**，让你关掉系统小组件后，依然拥有丝滑、干净、几乎零开销且真正懂多显示器的任务栏天气体验——纯 **C++20 + Direct2D** 原生打造，没有 WebView2、没有资讯流广告、只有即悬即开的天气。
 
 <div align="center">
-  <img src="docs/assets/promo-themes.jpg" alt="日夜双主题与 24 小时温度曲线概念插画" width="100%" />
-  <sub><em>昼夜双主题视觉 · 24 小时平滑温度曲线 · 自动适配 Windows 11 浅色 / 深色系统外观</em></sub>
+  <img src="docs/assets/promo-themes.jpg" alt="日夜双主题与悬停天气详情弹窗实机合成海报" width="100%" />
+  <sub><em>昼夜双主题实机弹窗展示 · 24 小时平滑温度曲线 · 7 日温差范围条 · 自动适配 Windows 11 浅色 / 深色系统外观</em></sub>
 </div>
 
 ---
