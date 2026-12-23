@@ -174,10 +174,7 @@ void AppController::SyncAllWindows() {
             need_reconcile = true;
             break;
         }
-        RECT rc{};
-        GetWindowRect(m.taskbar_hwnd, &rc);
-        m.taskbar_rect = rc;
-        m.taskbar_visible = IsWindowVisible(m.taskbar_hwnd) && (rc.right - rc.left >= 50) && (rc.bottom - rc.top >= 16);
+        m.taskbar_visible = IsTaskbarWindowVisible(m.taskbar_hwnd, m.monitor_rect, &m.taskbar_rect);
     }
     if (need_reconcile) {
         monitors_ = EnumerateMonitors();

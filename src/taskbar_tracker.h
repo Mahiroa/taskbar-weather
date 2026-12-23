@@ -21,8 +21,29 @@ struct MonitorInfo {
     bool taskbar_visible = false;
 };
 
+struct WindowZEntry {
+    HWND hwnd = nullptr;
+    RECT rect{};
+    std::wstring class_name;
+    DWORD ex_style = 0;
+    bool visible = false;
+    bool iconic = false;
+    bool cloaked = false;
+    bool zero_alpha = false;
+    bool same_process = false;
+};
+
+enum class FullscreenZAction {
+    Continue,
+    FullscreenFound,
+    StopNotFullscreen,
+};
+
 std::vector<MonitorInfo> EnumerateMonitors();
 bool ShouldShowOnMonitor(const AppConfig& cfg, const MonitorInfo& mon, size_t total_monitors, bool has_any_secondary);
 bool IsSystemTaskbarLightTheme();
+bool IsTaskbarWindowVisible(HWND taskbar_hwnd, const RECT& monitor_rect, RECT* out_rect = nullptr);
+FullscreenZAction ClassifyWindowForMonitorFullscreen(const MonitorInfo& mon, const WindowZEntry& entry);
+bool IsMonitorCoveredByFullscreen(const MonitorInfo& mon, const std::vector<WindowZEntry>& z_order);
 bool IsMonitorInFullscreen(const MonitorInfo& mon);
 std::wstring FormatMonitorLabel(const MonitorInfo& mon, size_t display_index);

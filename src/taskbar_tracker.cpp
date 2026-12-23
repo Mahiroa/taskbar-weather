@@ -105,27 +105,124 @@ BOOL CALLBACK TaskbarEnumProc(HWND hwnd, LPARAM lParam) {
     auto* ctx = reinterpret_cast<TaskbarCollectCtx*>(lParam);
     HMONITOR hMon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
 
-    RECT rc{};
-    GetWindowRect(hwnd, &rc);
-    int w = rc.right - rc.left;
-    int h = rc.bottom - rc.top;
-    bool visible = IsWindowVisible(hwnd) && (w >= 50) && (h >= 16);
-
     for (auto& mon : *ctx->monitors) {
         if (mon.hMonitor == hMon) {
             mon.taskbar_hwnd = hwnd;
-            mon.taskbar_rect = rc;
-            mon.taskbar_visible = visible;
+            mon.taskbar_visible = IsTaskbarWindowVisible(hwnd, mon.monitor_rect, &mon.taskbar_rect);
             break;
         }
     }
     return TRUE;
 }
 
-bool SameWindowClass(HWND hwnd, const wchar_t* target) {
-    wchar_t cls[64]{};
-    if (GetClassNameW(hwnd, cls, ARRAYSIZE(cls)) <= 0) return false;
-    return _wcsicmp(cls, target) == 0;
+bool IsWindowCloaked(HWND hwnd) {
+    DWORD cloaked = 0;
+    return SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked != 0;
+}
+
+bool CoversMonitorRect(const RECT& rc, const RECT& monitor_rect) {
+    if (monitor_rect.right <= monitor_rect.left || monitor_rect.bottom <= monitor_rect.top) {
+        return false;
+    }
+    constexpr int kTol = 2;
+    return rc.left <= monitor_rect.left + kTol &&
+           rc.top <= monitor_rect.top + kTol &&
+           rc.right >= monitor_rect.right - kTol &&
+           rc.bottom >= monitor_rect.bottom - kTol;
+}
+
+bool IsIgnoredFullscreenClassName(const std::wstring& cls) {
+    static constexpr const wchar_t* kIgnoredClasses[] = {
+        L"Progman",
+        L"WorkerW",
+        L"Shell_TrayWnd",
+        L"Shell_SecondaryTrayWnd",
+        L"Windows.UI.Core.CoreWindow",
+        L"EdgeUiInputWndClass",
+        L"EdgeUiInputTopWndClass",
+        L"Shell_InputSwitchTopLevelWindow",
+        L"ForegroundStaging",
+    };
+    for (const wchar_t* ignored : kIgnoredClasses) {
+        if (_wcsicmp(cls.c_str(), ignored) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+struct FullscreenEnumCtx {
+    const MonitorInfo* mon = nullptr;
+    DWORD current_pid = 0;
+    HWND shell_hwnd = nullptr;
+    HWND desktop_hwnd = nullptr;
+    bool fullscreen = false;
+};
+
+BOOL CALLBACK FullscreenEnumProc(HWND hwnd, LPARAM lParam) {
+    auto* ctx = reinterpret_cast<FullscreenEnumCtx*>(lParam);
+    const MonitorInfo* mon = ctx->mon;
+
+    if (mon->taskbar_hwnd && hwnd == mon->taskbar_hwnd) {
+        if (IsWindowVisible(hwnd) && !IsWindowCloaked(hwnd)) {
+            ctx->fullscreen = false;
+            return FALSE;
+        }
+        return TRUE;
+    }
+
+    if (hwnd == ctx->shell_hwnd || hwnd == ctx->desktop_hwnd) return TRUE;
+    if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return TRUE;
+
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid == ctx->current_pid) return TRUE;
+
+    const DWORD ex_style = static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
+    if ((ex_style & (WS_EX_LAYERED | WS_EX_TRANSPARENT)) == (WS_EX_LAYERED | WS_EX_TRANSPARENT)) {
+        return TRUE;
+    }
+    if ((ex_style & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) == (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) {
+        return TRUE;
+    }
+
+    if (IsWindowCloaked(hwnd)) return TRUE;
+
+    bool zero_alpha = false;
+    if ((ex_style & WS_EX_LAYERED) != 0) {
+        BYTE alpha = 255;
+        DWORD flags = 0;
+        if (GetLayeredWindowAttributes(hwnd, nullptr, &alpha, &flags) && (flags & LWA_ALPHA) != 0 && alpha == 0) {
+            zero_alpha = true;
+        }
+    }
+    if (zero_alpha) return TRUE;
+
+    RECT rc{};
+    if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &rc, sizeof(rc)))) {
+        if (!GetWindowRect(hwnd, &rc)) return TRUE;
+    }
+    if (!CoversMonitorRect(rc, mon->monitor_rect)) return TRUE;
+
+    wchar_t cls[128]{};
+    const int cls_len = GetClassNameW(hwnd, cls, ARRAYSIZE(cls));
+
+    WindowZEntry entry;
+    entry.hwnd = hwnd;
+    entry.rect = rc;
+    entry.class_name = (cls_len > 0) ? std::wstring(cls, cls_len) : std::wstring();
+    entry.ex_style = ex_style;
+    entry.visible = true;
+    entry.iconic = false;
+    entry.cloaked = false;
+    entry.zero_alpha = false;
+    entry.same_process = false;
+
+    if (ClassifyWindowForMonitorFullscreen(*mon, entry) == FullscreenZAction::FullscreenFound) {
+        ctx->fullscreen = true;
+        return FALSE;
+    }
+    return TRUE;
 }
 
 } // namespace
@@ -198,32 +295,75 @@ bool IsSystemTaskbarLightTheme() {
     return false;
 }
 
-bool IsMonitorInFullscreen(const MonitorInfo& mon) {
-    HWND fg = GetForegroundWindow();
-    if (!fg || !IsWindowVisible(fg) || IsIconic(fg)) return false;
-
-    if (SameWindowClass(fg, L"Progman") ||
-        SameWindowClass(fg, L"WorkerW") ||
-        SameWindowClass(fg, L"Shell_TrayWnd") ||
-        SameWindowClass(fg, L"Shell_SecondaryTrayWnd") ||
-        SameWindowClass(fg, L"Windows.UI.Core.CoreWindow")) {
+bool IsTaskbarWindowVisible(HWND taskbar_hwnd, const RECT& monitor_rect, RECT* out_rect) {
+    if (!taskbar_hwnd || !IsWindow(taskbar_hwnd) || !IsWindowVisible(taskbar_hwnd) || IsWindowCloaked(taskbar_hwnd)) {
         return false;
     }
-
-    if (MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) != mon.hMonitor) {
-        return false;
-    }
-
     RECT rc{};
-    if (FAILED(DwmGetWindowAttribute(fg, DWMWA_EXTENDED_FRAME_BOUNDS, &rc, sizeof(rc)))) {
-        if (!GetWindowRect(fg, &rc)) return false;
+    if (!GetWindowRect(taskbar_hwnd, &rc)) {
+        return false;
+    }
+    if (out_rect) {
+        *out_rect = rc;
+    }
+    RECT vis{};
+    if (!IntersectRect(&vis, &rc, &monitor_rect)) {
+        return false;
+    }
+    const int vis_w = vis.right - vis.left;
+    const int vis_h = vis.bottom - vis.top;
+    return (std::max(vis_w, vis_h) >= 50) && (std::min(vis_w, vis_h) >= 16);
+}
+
+FullscreenZAction ClassifyWindowForMonitorFullscreen(const MonitorInfo& mon, const WindowZEntry& entry) {
+    if (mon.monitor_rect.right <= mon.monitor_rect.left || mon.monitor_rect.bottom <= mon.monitor_rect.top) {
+        return FullscreenZAction::StopNotFullscreen;
+    }
+    if (mon.taskbar_hwnd && entry.hwnd == mon.taskbar_hwnd) {
+        if (entry.visible && !entry.cloaked) {
+            return FullscreenZAction::StopNotFullscreen;
+        }
+        return FullscreenZAction::Continue;
+    }
+    if (!entry.visible || entry.iconic || entry.cloaked || entry.same_process || entry.zero_alpha) {
+        return FullscreenZAction::Continue;
+    }
+    if ((entry.ex_style & (WS_EX_LAYERED | WS_EX_TRANSPARENT)) == (WS_EX_LAYERED | WS_EX_TRANSPARENT)) {
+        return FullscreenZAction::Continue;
+    }
+    if ((entry.ex_style & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) == (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) {
+        return FullscreenZAction::Continue;
+    }
+    if (!CoversMonitorRect(entry.rect, mon.monitor_rect)) {
+        return FullscreenZAction::Continue;
+    }
+    if (IsIgnoredFullscreenClassName(entry.class_name)) {
+        return FullscreenZAction::Continue;
+    }
+    return FullscreenZAction::FullscreenFound;
+}
+
+bool IsMonitorCoveredByFullscreen(const MonitorInfo& mon, const std::vector<WindowZEntry>& z_order) {
+    for (const auto& entry : z_order) {
+        const FullscreenZAction action = ClassifyWindowForMonitorFullscreen(mon, entry);
+        if (action == FullscreenZAction::FullscreenFound) return true;
+        if (action == FullscreenZAction::StopNotFullscreen) return false;
+    }
+    return false;
+}
+
+bool IsMonitorInFullscreen(const MonitorInfo& mon) {
+    if (mon.monitor_rect.right <= mon.monitor_rect.left || mon.monitor_rect.bottom <= mon.monitor_rect.top) {
+        return false;
     }
 
-    constexpr int kTol = 2;
-    return rc.left <= mon.monitor_rect.left + kTol &&
-           rc.top <= mon.monitor_rect.top + kTol &&
-           rc.right >= mon.monitor_rect.right - kTol &&
-           rc.bottom >= mon.monitor_rect.bottom - kTol;
+    FullscreenEnumCtx ctx;
+    ctx.mon = &mon;
+    ctx.current_pid = GetCurrentProcessId();
+    ctx.shell_hwnd = GetShellWindow();
+    ctx.desktop_hwnd = GetDesktopWindow();
+    EnumWindows(FullscreenEnumProc, reinterpret_cast<LPARAM>(&ctx));
+    return ctx.fullscreen;
 }
 
 std::wstring FormatMonitorLabel(const MonitorInfo& mon, size_t display_index) {

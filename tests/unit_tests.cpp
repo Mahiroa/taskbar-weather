@@ -431,6 +431,150 @@ void TestMultiMonitorSelection() {
     EXPECT_TRUE(!ShouldShowOnMonitor(cfg, secondary, 2, true));
 }
 
+void TestFullscreenDetection() {
+    auto make_hwnd = [](uintptr_t id) { return reinterpret_cast<HWND>(id); };
+
+    MonitorInfo primary;
+    primary.monitor_rect = RECT{0, 0, 1920, 1080};
+    primary.taskbar_hwnd = make_hwnd(0x1001);
+    primary.taskbar_visible = true;
+
+    MonitorInfo secondary;
+    secondary.monitor_rect = RECT{1920, 0, 3840, 1080};
+    secondary.taskbar_hwnd = make_hwnd(0x1002);
+    secondary.taskbar_visible = true;
+
+    auto make_win = [](HWND hwnd, RECT rc, const wchar_t* cls) {
+        WindowZEntry e;
+        e.hwnd = hwnd;
+        e.rect = rc;
+        e.class_name = cls;
+        e.visible = true;
+        return e;
+    };
+
+    // 1. Secondary has fullscreen window above Shell_SecondaryTrayWnd while foreground is on primary
+    {
+        std::vector<WindowZEntry> z = {
+            make_win(make_hwnd(0x2001), RECT{100, 100, 1200, 800}, L"Chrome_WidgetWin_1"),
+            make_win(primary.taskbar_hwnd, RECT{0, 1032, 1920, 1080}, L"Shell_TrayWnd"),
+            make_win(make_hwnd(0x2002), secondary.monitor_rect, L"Chrome_WidgetWin_1"),
+            make_win(secondary.taskbar_hwnd, RECT{1920, 1032, 3840, 1080}, L"Shell_SecondaryTrayWnd"),
+        };
+        EXPECT_TRUE(IsMonitorCoveredByFullscreen(secondary, z));
+        EXPECT_TRUE(!IsMonitorCoveredByFullscreen(primary, z));
+    }
+
+    // 2. Normal desktop where taskbar is above non-fullscreen windows
+    {
+        std::vector<WindowZEntry> z = {
+            make_win(primary.taskbar_hwnd, RECT{0, 1032, 1920, 1080}, L"Shell_TrayWnd"),
+            make_win(secondary.taskbar_hwnd, RECT{1920, 1032, 3840, 1080}, L"Shell_SecondaryTrayWnd"),
+            make_win(make_hwnd(0x2002), RECT{1920, 0, 3840, 1032}, L"Chrome_WidgetWin_1"),
+        };
+        EXPECT_TRUE(!IsMonitorCoveredByFullscreen(primary, z));
+        EXPECT_TRUE(!IsMonitorCoveredByFullscreen(secondary, z));
+    }
+
+    // 3. Buried fullscreen window below the monitor's visible taskbar
+    {
+        std::vector<WindowZEntry> z = {
+            make_win(secondary.taskbar_hwnd, RECT{1920, 1032, 3840, 1080}, L"Shell_SecondaryTrayWnd"),
+            make_win(make_hwnd(0x2002), secondary.monitor_rect, L"Chrome_WidgetWin_1"),
+        };
+        EXPECT_TRUE(!IsMonitorCoveredByFullscreen(secondary, z));
+    }
+
+    // 4. Small always-on-top window (e.g. PiP) above a fullscreen window on secondary
+    {
+        std::vector<WindowZEntry> z = {
+            make_win(make_hwnd(0x2010), RECT{2000, 100, 2400, 325}, L"PiPWindow"),
+            make_win(make_hwnd(0x2002), secondary.monitor_rect, L"mpv"),
+            make_win(secondary.taskbar_hwnd, RECT{1920, 1032, 3840, 1080}, L"Shell_SecondaryTrayWnd"),
+        };
+        EXPECT_TRUE(IsMonitorCoveredByFullscreen(secondary, z));
+    }
+
+    // 5. Cloaked fullscreen window above taskbar
+    {
+        WindowZEntry cloaked = make_win(make_hwnd(0x2002), secondary.monitor_rect, L"ApplicationFrameWindow");
+        cloaked.cloaked = true;
+        std::vector<WindowZEntry> z = {
+            cloaked,
+            make_win(secondary.taskbar_hwnd, RECT{1920, 1032, 3840, 1080}, L"Shell_SecondaryTrayWnd"),
+        };
+        EXPECT_TRUE(!IsMonitorCoveredByFullscreen(secondary, z));
+    }
+
+    // 6. Click-through overlay covering monitor above taskbar
+    {
+        WindowZEntry overlay = make_win(make_hwnd(0x2002), secondary.monitor_rect, L"DimOverlay");
+        overlay.ex_style = WS_EX_LAYERED | WS_EX_TRANSPARENT;
+        std::vector<WindowZEntry> z = {
+            overlay,
+            make_win(secondary.taskbar_hwnd, RECT{1920, 1032, 3840, 1080}, L"Shell_SecondaryTrayWnd"),
+        };
+        EXPECT_TRUE(!IsMonitorCoveredByFullscreen(secondary, z));
+    }
+
+    // 7. Non-activatable tool overlay covering monitor above taskbar
+    {
+        WindowZEntry tool = make_win(make_hwnd(0x2002), secondary.monitor_rect, L"FloatingTool");
+        tool.ex_style = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+        std::vector<WindowZEntry> z = {
+            tool,
+            make_win(secondary.taskbar_hwnd, RECT{1920, 1032, 3840, 1080}, L"Shell_SecondaryTrayWnd"),
+        };
+        EXPECT_TRUE(!IsMonitorCoveredByFullscreen(secondary, z));
+    }
+
+    // 8. Zero-alpha layered window covering monitor above taskbar
+    {
+        WindowZEntry invisible = make_win(make_hwnd(0x2002), secondary.monitor_rect, L"LayeredGhost");
+        invisible.ex_style = WS_EX_LAYERED;
+        invisible.zero_alpha = true;
+        std::vector<WindowZEntry> z = {
+            invisible,
+            make_win(secondary.taskbar_hwnd, RECT{1920, 1032, 3840, 1080}, L"Shell_SecondaryTrayWnd"),
+        };
+        EXPECT_TRUE(!IsMonitorCoveredByFullscreen(secondary, z));
+    }
+
+    // 9. Same-process window and ignored shell classes
+    {
+        WindowZEntry self_win = make_win(make_hwnd(0x2002), secondary.monitor_rect, L"SelfOverlay");
+        self_win.same_process = true;
+        std::vector<WindowZEntry> z = {
+            self_win,
+            make_win(make_hwnd(0x2003), secondary.monitor_rect, L"Progman"),
+            make_win(make_hwnd(0x2004), secondary.monitor_rect, L"WorkerW"),
+            make_win(make_hwnd(0x2005), secondary.monitor_rect, L"Windows.UI.Core.CoreWindow"),
+            make_win(make_hwnd(0x2006), secondary.monitor_rect, L"EdgeUiInputTopWndClass"),
+            make_win(secondary.taskbar_hwnd, RECT{1920, 1032, 3840, 1080}, L"Shell_SecondaryTrayWnd"),
+        };
+        EXPECT_TRUE(!IsMonitorCoveredByFullscreen(secondary, z));
+    }
+
+    // 10. Cloaked/hidden taskbar does not stop detection before a fullscreen window behind it
+    {
+        WindowZEntry cloaked_tb = make_win(secondary.taskbar_hwnd, RECT{1920, 1032, 3840, 1080}, L"Shell_SecondaryTrayWnd");
+        cloaked_tb.cloaked = true;
+        WindowZEntry hidden_tb = make_win(secondary.taskbar_hwnd, RECT{1920, 1032, 3840, 1080}, L"Shell_SecondaryTrayWnd");
+        hidden_tb.visible = false;
+
+        std::vector<WindowZEntry> z_cloaked = {
+            cloaked_tb,
+            make_win(make_hwnd(0x2002), secondary.monitor_rect, L"GameWindow"),
+        };
+        std::vector<WindowZEntry> z_hidden = {
+            hidden_tb,
+            make_win(make_hwnd(0x2002), secondary.monitor_rect, L"GameWindow"),
+        };
+        EXPECT_TRUE(IsMonitorCoveredByFullscreen(secondary, z_cloaked));
+        EXPECT_TRUE(IsMonitorCoveredByFullscreen(secondary, z_hidden));
+    }
+}
+
 } // namespace
 
 int main() {
@@ -439,6 +583,7 @@ int main() {
     TestWeatherParsers();
     TestConfigRoundTrip();
     TestMultiMonitorSelection();
+    TestFullscreenDetection();
 
     std::cout << "Tests finished: " << g_passed << " passed, " << g_failed << " failed.\n";
     return g_failed == 0 ? 0 : 1;
