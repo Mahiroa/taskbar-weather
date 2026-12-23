@@ -135,6 +135,83 @@ WeatherCondition MapQWeatherIconCode(int code, bool is_day) {
     return {WeatherIcon::Unknown, L"未知"};
 }
 
+WeatherIcon MapMsnWeatherIcon(std::string_view symbol, int icon_code, bool is_day) {
+    // Foreca / MSN 4-char symbol: [d|n][cloud 0-6][intensity 0-4][type 0-2]
+    if (symbol.size() >= 4 && (symbol[0] == 'd' || symbol[0] == 'n')) {
+        const bool sym_day = (symbol[0] != 'n');
+        const char cloud = symbol[1];
+        const char inten = symbol[2];
+        const char ptype = symbol[3];
+        if (cloud == '6') return WeatherIcon::Fog;
+        if (inten == '4') return WeatherIcon::Thunderstorm;
+        if (inten >= '1' && inten <= '3') {
+            if (ptype == '2') return WeatherIcon::Snow;
+            if (inten == '3') return WeatherIcon::HeavyRain;
+            if (inten == '2') return WeatherIcon::Rain;
+            return WeatherIcon::Drizzle;
+        }
+        if (cloud == '0') return sym_day ? WeatherIcon::ClearDay : WeatherIcon::ClearNight;
+        if (cloud == '1' || cloud == '2') return sym_day ? WeatherIcon::PartlyCloudyDay : WeatherIcon::PartlyCloudyNight;
+        if (cloud == '3' || cloud == '4' || cloud == '5') return WeatherIcon::Cloudy;
+    }
+
+    // Fallback on MSN numeric icon codes
+    switch (icon_code) {
+        case 1:
+        case 28:
+            return is_day ? WeatherIcon::ClearDay : WeatherIcon::ClearNight;
+        case 2:
+        case 3:
+        case 29:
+        case 30:
+        case 31:
+            return is_day ? WeatherIcon::PartlyCloudyDay : WeatherIcon::PartlyCloudyNight;
+        case 4:
+        case 5:
+        case 32:
+            return WeatherIcon::Cloudy;
+        case 6:
+        case 7:
+        case 8:
+        case 9:
+        case 10:
+        case 11:
+            return WeatherIcon::Fog;
+        case 12:
+        case 13:
+        case 14:
+        case 18:
+        case 19:
+        case 20:
+            return WeatherIcon::Rain;
+        case 21:
+        case 22:
+        case 23:
+            return WeatherIcon::HeavyRain;
+        case 15:
+        case 16:
+        case 17:
+        case 24:
+        case 25:
+        case 26:
+        case 45:
+        case 46:
+        case 47:
+            return WeatherIcon::Snow;
+        case 27:
+        case 38:
+        case 39:
+        case 40:
+        case 41:
+        case 42:
+        case 43:
+        case 44:
+            return WeatherIcon::Thunderstorm;
+        default:
+            return WeatherIcon::Unknown;
+    }
+}
+
 std::wstring FormatTemp(double temp_c, bool use_fahrenheit, bool with_unit) {
     double val = use_fahrenheit ? (temp_c * 9.0 / 5.0 + 32.0) : temp_c;
     int rounded = static_cast<int>(std::llround(val));

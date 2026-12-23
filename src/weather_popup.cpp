@@ -829,10 +829,34 @@ void WeatherPopup::BeginHide() {
     SetTimer(hwnd_, kTimerAnim, 10, nullptr);
 }
 
-void WeatherPopup::HideNow() {
-    if (hwnd_) KillTimer(hwnd_, kTimerShow);
+void WeatherPopup::HideImmediate() {
+    if (hwnd_) {
+        KillTimer(hwnd_, kTimerShow);
+        KillTimer(hwnd_, kTimerAnim);
+        KillTimer(hwnd_, kTimerPoll);
+        if (IsWindowVisible(hwnd_)) ShowWindow(hwnd_, SW_HIDE);
+    }
+    phase_ = Phase::Hidden;
+    anchor_ = nullptr;
     pending_anchor_ = nullptr;
-    BeginHide();
+    mouse_inside_ = false;
+    hot_btn_ = -1;
+    pressed_btn_ = -1;
+    alpha_ = 0;
+    offset_px_ = 0;
+}
+
+void WeatherPopup::ResumeFadeIn() {
+    const float cur = std::clamp(alpha_ / 255.0f, 0.0f, 1.0f);
+    // Inverse of EaseOutCubic(t) = 1 - (1 - t)^3
+    const float t = 1.0f - std::cbrt(1.0f - cur);
+    phase_ = Phase::FadingIn;
+    anim_start_ = GetTickCount64() - static_cast<ULONGLONG>(t * kFadeInMs);
+    SetTimer(hwnd_, kTimerAnim, 10, nullptr);
+}
+
+void WeatherPopup::HideNow() {
+    HideImmediate();
 }
 
 void WeatherPopup::OnAnimTick() {
@@ -935,9 +959,13 @@ void WeatherPopup::AnchorEnter(HWND anchor) {
         return;
     }
     if (phase_ == Phase::FadingOut) {
-        // Re-hovered while fading out: bring it straight back
-        anchor_ = anchor;
-        BeginShow(anchor);
+        if (anchor_ == anchor) {
+            outside_ms_ = 0;
+            ResumeFadeIn();
+        } else {
+            anchor_ = anchor;
+            BeginShow(anchor);
+        }
         return;
     }
     pending_anchor_ = anchor;
@@ -1018,6 +1046,7 @@ LRESULT WeatherPopup::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             return 0;
 
         case WM_MOUSEMOVE: {
+            if (phase_ == Phase::Hidden) return 0;
             if (!mouse_inside_) {
                 mouse_inside_ = true;
                 TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
@@ -1025,9 +1054,7 @@ LRESULT WeatherPopup::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             }
             outside_ms_ = 0;
             if (phase_ == Phase::FadingOut) {
-                phase_ = Phase::FadingIn;
-                anim_start_ = GetTickCount64();
-                SetTimer(hwnd, kTimerAnim, 10, nullptr);
+                ResumeFadeIn();
             }
             POINT pt{static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
             int hit = HitButton(pt);
@@ -1077,7 +1104,7 @@ LRESULT WeatherPopup::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                     refreshing_ = true;
                     RefreshIfShown();
                 } else {
-                    BeginHide();
+                    HideImmediate();
                 }
                 if (controller_hwnd_) PostMessageW(controller_hwnd_, WM_COMMAND, cmd, 0);
             } else if (RenderSurface(dpi_)) {

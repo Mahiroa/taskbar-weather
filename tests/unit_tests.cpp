@@ -70,6 +70,20 @@ void TestWeatherTypes() {
     auto qw305 = MapQWeatherIconCode(305, true);
     EXPECT_EQ(qw305.icon, WeatherIcon::Rain);
 
+    EXPECT_EQ(MapMsnWeatherIcon("d000", 1, true), WeatherIcon::ClearDay);
+    EXPECT_EQ(MapMsnWeatherIcon("n000", 28, false), WeatherIcon::ClearNight);
+    EXPECT_EQ(MapMsnWeatherIcon("d200", 3, true), WeatherIcon::PartlyCloudyDay);
+    EXPECT_EQ(MapMsnWeatherIcon("n200", 30, false), WeatherIcon::PartlyCloudyNight);
+    EXPECT_EQ(MapMsnWeatherIcon("d300", 4, true), WeatherIcon::Cloudy);
+    EXPECT_EQ(MapMsnWeatherIcon("d600", 6, true), WeatherIcon::Fog);
+    EXPECT_EQ(MapMsnWeatherIcon("d410", 19, true), WeatherIcon::Drizzle);
+    EXPECT_EQ(MapMsnWeatherIcon("d420", 14, true), WeatherIcon::Rain);
+    EXPECT_EQ(MapMsnWeatherIcon("d430", 21, true), WeatherIcon::HeavyRain);
+    EXPECT_EQ(MapMsnWeatherIcon("d422", 16, true), WeatherIcon::Snow);
+    EXPECT_EQ(MapMsnWeatherIcon("d440", 27, true), WeatherIcon::Thunderstorm);
+    EXPECT_EQ(MapMsnWeatherIcon("", 1, true), WeatherIcon::ClearDay);
+    EXPECT_EQ(MapMsnWeatherIcon("", 4, true), WeatherIcon::Cloudy);
+
     EXPECT_EQ(FormatTemp(22.4, false), std::wstring(L"22°C"));
     EXPECT_EQ(FormatTemp(0.0, true), std::wstring(L"32°F"));
     EXPECT_EQ(FormatTemp(-0.2, false), std::wstring(L"0°C"));
@@ -231,6 +245,97 @@ void TestWeatherParsers() {
     EXPECT_EQ(qd.hourly[1].icon, WeatherIcon::ClearNight);
 
     EXPECT_EQ(NormalizeQWeatherHost(L"https://abc.qweatherapi.com/v7/"), std::wstring(L"abc.qweatherapi.com"));
+
+    const char* msn_json = R"({
+        "value": [{
+            "responses": [{
+                "weather": [{
+                    "current": {
+                        "temp": 20.0,
+                        "feels": 26.0,
+                        "rh": 60.0,
+                        "windSpd": 7.0,
+                        "windDir": 39,
+                        "baro": 1020.0,
+                        "uv": 4.0,
+                        "daytime": "d",
+                        "symbol": "d000",
+                        "icon": 1,
+                        "cap": "\u6674\u6717",
+                        "created": "2026-12-23T13:38:47+08:00"
+                    },
+                    "forecast": {
+                        "days": [
+                            {
+                                "daily": {
+                                    "valid": "2026-12-23T00:00:00+08:00",
+                                    "tempHi": 22.0,
+                                    "tempLo": 15.0,
+                                    "symbol": "d100",
+                                    "icon": 2,
+                                    "pvdrCap": "\u5c40\u90e8\u6674\u6717",
+                                    "precip": 0.0,
+                                    "day": {"precip": 0.0},
+                                    "night": {"precip": 13.0}
+                                },
+                                "almanac": {
+                                    "sunrise": "2026-12-23T06:46:00+08:00",
+                                    "sunset": "2026-12-23T17:17:00+08:00"
+                                },
+                                "hourly": [
+                                    {"valid": "2026-12-23T13:00:00+08:00", "temp": 20.0, "symbol": "d000", "icon": 1, "precip": 5.0},
+                                    {"valid": "2026-12-23T14:00:00+08:00", "temp": 21.0, "symbol": "d000", "icon": 1, "precip": 0.0},
+                                    {"valid": "2026-12-23T15:00:00+08:00", "temp": 22.0, "symbol": "d100", "icon": 2, "precip": 10.0}
+                                ]
+                            },
+                            {
+                                "daily": {
+                                    "valid": "2026-12-24T00:00:00+08:00",
+                                    "tempHi": 19.0,
+                                    "tempLo": 14.0,
+                                    "symbol": "d300",
+                                    "icon": 4,
+                                    "pvdrCap": "\u591a\u4e91",
+                                    "precip": 17.0,
+                                    "day": {"precip": 17.0},
+                                    "night": {"precip": 32.0}
+                                },
+                                "hourly": [
+                                    {"valid": "2026-12-24T00:00:00+08:00", "temp": 16.0, "symbol": "n200", "icon": 30, "precip": 15.0}
+                                ]
+                            }
+                        ]
+                    }
+                }]
+            }]
+        }]
+    })";
+    WeatherData msn;
+    EXPECT_TRUE(ParseMsnOverviewResponse(msn_json, L"福州", msn));
+    EXPECT_TRUE(msn.valid);
+    EXPECT_EQ(msn.city, std::wstring(L"福州"));
+    EXPECT_NEAR(msn.temp_c, 20.0, 1e-6);
+    EXPECT_NEAR(msn.feels_like_c, 26.0, 1e-6);
+    EXPECT_EQ(msn.humidity, 60);
+    EXPECT_NEAR(msn.wind_kmh, 7.0, 1e-6);
+    EXPECT_EQ(msn.wind_dir_deg, 39);
+    EXPECT_NEAR(msn.pressure_hpa, 1020.0, 1e-6);
+    EXPECT_NEAR(msn.uv_index, 4.0, 1e-6);
+    EXPECT_EQ(msn.icon, WeatherIcon::ClearDay);
+    EXPECT_EQ(msn.condition_text, std::wstring(L"晴朗"));
+    EXPECT_TRUE(msn.has_daily_range);
+    EXPECT_NEAR(msn.temp_min_c, 15.0, 1e-6);
+    EXPECT_NEAR(msn.temp_max_c, 22.0, 1e-6);
+    EXPECT_EQ(msn.sunrise, std::wstring(L"06:46"));
+    EXPECT_EQ(msn.sunset, std::wstring(L"17:17"));
+    EXPECT_EQ(msn.daily.size(), static_cast<size_t>(2));
+    EXPECT_EQ(msn.daily[0].precip_prob, 13);
+    EXPECT_EQ(msn.daily[1].precip_prob, 32);
+    EXPECT_EQ(msn.hourly.size(), static_cast<size_t>(4)); // current(13) dedups 13:00, then 14, 15, 00
+    EXPECT_EQ(msn.hourly[0].hour, 13);
+    EXPECT_EQ(msn.hourly[0].precip_prob, 5);
+    EXPECT_EQ(msn.hourly[1].hour, 14);
+    EXPECT_EQ(msn.hourly[3].icon, WeatherIcon::PartlyCloudyNight);
 }
 
 void TestConfigRoundTrip() {
@@ -280,6 +385,11 @@ void TestConfigRoundTrip() {
     AppConfig clamped = DeserializeConfig("refresh_minutes=1\noffset_x=9999\n");
     EXPECT_EQ(clamped.refresh_minutes, 5);
     EXPECT_EQ(clamped.offset_x, 1000);
+    EXPECT_EQ(clamped.provider, WeatherProvider::Msn);
+
+    AppConfig msn_cfg;
+    msn_cfg.provider = WeatherProvider::Msn;
+    EXPECT_EQ(DeserializeConfig(SerializeConfig(msn_cfg)).provider, WeatherProvider::Msn);
 }
 
 void TestMultiMonitorSelection() {

@@ -23,6 +23,7 @@ bool ParseQWeatherNowResponse(std::string_view json_body, const std::wstring& ci
 bool ParseQWeatherDailyResponse(std::string_view json_body, WeatherData& io);
 // Fills the next-24h hourly forecast list
 bool ParseQWeatherHourlyResponse(std::string_view json_body, WeatherData& io);
+bool ParseMsnOverviewResponse(std::string_view json_body, const std::wstring& city, WeatherData& out);
 
 std::wstring NormalizeQWeatherHost(std::wstring host);
 

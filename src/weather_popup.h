@@ -74,6 +74,8 @@ private:
     void Present(BYTE alpha, int offset_px);
     void BeginShow(HWND anchor);
     void BeginHide();
+    void HideImmediate();
+    void ResumeFadeIn();
     void RefreshIfShown();
     void OnAnimTick();
     void OnPollTick();

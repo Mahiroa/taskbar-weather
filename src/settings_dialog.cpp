@@ -573,8 +573,9 @@ void SettingsDialog::BuildHits() {
         bool qw = (draft_.provider == WeatherProvider::QWeather);
         add_seg(D2D1::RectF(478.0f, 70.0f, kInnerR, 100.0f), 2, HitKind::LocModeSeg);
         add(D2D1::RectF(626.0f, 134.0f, kInnerR, 166.0f), HitKind::BtnSearch, 0, manual && !searching_);
-        add(D2D1::RectF(kInnerX, 314.0f, 470.0f, 374.0f), HitKind::ProviderCard, 0);
-        add(D2D1::RectF(480.0f, 314.0f, kInnerR, 374.0f), HitKind::ProviderCard, 1);
+        add(D2D1::RectF(232.0f, 314.0f, 388.0f, 374.0f), HitKind::ProviderCard, 0);
+        add(D2D1::RectF(397.0f, 314.0f, 553.0f, 374.0f), HitKind::ProviderCard, 1);
+        add(D2D1::RectF(562.0f, 314.0f, kInnerR, 374.0f), HitKind::ProviderCard, 2);
         add(D2D1::RectF(682.0f, 430.0f, kInnerR, 462.0f), HitKind::BtnToggleKey, 0, qw);
     } else if (active_tab_ == 2) {
         const float pw = 74.0f;
@@ -696,7 +697,9 @@ void SettingsDialog::HandleHitClick(const HitItem& item) {
             StartCitySearch();
             return;
         case HitKind::ProviderCard:
-            draft_.provider = (item.index == 0) ? WeatherProvider::OpenMeteo : WeatherProvider::QWeather;
+            if (item.index == 0) draft_.provider = WeatherProvider::Msn;
+            else if (item.index == 1) draft_.provider = WeatherProvider::OpenMeteo;
+            else draft_.provider = WeatherProvider::QWeather;
             UpdateDirtyState();
             BuildHits();
             LayoutEditControls();
@@ -1387,13 +1390,14 @@ void SettingsDialog::PaintTabLocation(ID2D1RenderTarget* rt, const Palette& p) {
     // Card 2: Weather Provider
     DrawCard(rt, p, D2D1::RectF(kContentX, 276.0f, kContentR, 478.0f), L"天气数据源");
 
-    struct ProvOpt { D2D1_RECT_F rc; const wchar_t* title; const wchar_t* sub; int idx; };
-    ProvOpt provs[2] = {
-        {D2D1::RectF(kInnerX, 314.0f, 470.0f, 374.0f), L"Open-Meteo", L"免 Key · 全球气象模型推荐", 0},
-        {D2D1::RectF(480.0f, 314.0f, kInnerR, 374.0f), L"和风天气 QWeather", L"需配置专属 API Host 与 Key", 1},
+    struct ProvOpt { D2D1_RECT_F rc; const wchar_t* title; const wchar_t* sub; int idx; WeatherProvider prov; };
+    ProvOpt provs[3] = {
+        {D2D1::RectF(232.0f, 314.0f, 388.0f, 374.0f), L"MSN 天气",   L"微软实况 · 推荐",   0, WeatherProvider::Msn},
+        {D2D1::RectF(397.0f, 314.0f, 553.0f, 374.0f), L"Open-Meteo", L"免 Key · 开源模型", 1, WeatherProvider::OpenMeteo},
+        {D2D1::RectF(562.0f, 314.0f, kInnerR, 374.0f), L"和风天气",  L"需专属 Host/Key",   2, WeatherProvider::QWeather},
     };
     for (const auto& o : provs) {
-        bool sel = (o.idx == 0 ? !qw : qw);
+        bool sel = (draft_.provider == o.prov);
         bool hot = IsHot(HitKind::ProviderCard, o.idx);
         b->SetColor(sel ? p.accent_soft : (hot ? p.hover : p.input_bg));
         rt->FillRoundedRectangle(D2D1::RoundedRect(o.rc, 8.0f, 8.0f), b.Get());
@@ -1403,17 +1407,17 @@ void SettingsDialog::PaintTabLocation(ID2D1RenderTarget* rt, const Palette& p) {
                                  b.Get(), sel ? 1.5f : 1.0f);
 
         // Radio dot on left
-        float rcx = o.rc.left + 20.0f, rcy = (o.rc.top + o.rc.bottom) * 0.5f;
+        float rcx = o.rc.left + 15.0f, rcy = (o.rc.top + o.rc.bottom) * 0.5f;
         b->SetColor(sel ? p.accent : p.input_border);
-        rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(rcx, rcy), 7.0f, 7.0f), b.Get(), 1.5f);
-        if (sel) rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(rcx, rcy), 3.6f, 3.6f), b.Get());
+        rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(rcx, rcy), 6.2f, 6.2f), b.Get(), 1.4f);
+        if (sel) rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(rcx, rcy), 3.1f, 3.1f), b.Get());
 
         b->SetColor(p.text1);
-        ui::DrawTextIn(rt, fmts_.Get(ui_font_, 13.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD), o.title,
-                       D2D1::RectF(o.rc.left + 36.0f, o.rc.top + 10.0f, o.rc.right - 12.0f, o.rc.top + 32.0f), b.Get());
+        ui::DrawTextIn(rt, fmts_.Get(ui_font_, 12.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD), o.title,
+                       D2D1::RectF(o.rc.left + 29.0f, o.rc.top + 11.0f, o.rc.right - 8.0f, o.rc.top + 32.0f), b.Get());
         b->SetColor(p.text3);
-        ui::DrawTextIn(rt, fmts_.Get(ui_font_, 11.0f), o.sub,
-                       D2D1::RectF(o.rc.left + 36.0f, o.rc.top + 32.0f, o.rc.right - 12.0f, o.rc.bottom - 8.0f), b.Get());
+        ui::DrawTextIn(rt, fmts_.Get(ui_font_, 10.5f), o.sub,
+                       D2D1::RectF(o.rc.left + 29.0f, o.rc.top + 32.0f, o.rc.right - 8.0f, o.rc.bottom - 8.0f), b.Get());
     }
 
     b->SetColor(qw ? p.text2 : p.text3);

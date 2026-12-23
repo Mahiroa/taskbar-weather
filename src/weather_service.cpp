@@ -316,6 +316,159 @@ bool ParseQWeatherHourlyResponse(std::string_view json_body, WeatherData& io) {
     return !io.hourly.empty();
 }
 
+bool ParseMsnOverviewResponse(std::string_view json_body, const std::wstring& city, WeatherData& out) {
+    auto root = json::parse(json_body);
+    if (!root || !root->is_object()) return false;
+
+    // Support both root.value[0].responses[0].weather[0] and root.responses[0].weather[0]
+    const json::Value* resp_container = root->get("responses");
+    if (!resp_container) {
+        if (const auto* val = root->get("value"); val && val->is_array() && !val->as_array()->empty()) {
+            const auto& v0 = (*val->as_array())[0];
+            if (v0.is_object()) resp_container = v0.get("responses");
+        }
+    }
+    if (!resp_container || !resp_container->is_array() || resp_container->as_array()->empty()) return false;
+    const auto& r0 = (*resp_container->as_array())[0];
+    if (!r0.is_object()) return false;
+    const auto* w_arr = r0.get("weather");
+    if (!w_arr || !w_arr->is_array() || w_arr->as_array()->empty()) return false;
+    const auto& w0 = (*w_arr->as_array())[0];
+    if (!w0.is_object()) return false;
+
+    const auto* current = w0.get("current");
+    if (!current || !current->is_object()) return false;
+    const auto* temp = current->get("temp");
+    if (!temp || !temp->is_number()) return false;
+
+    WeatherData data;
+    data.valid = true;
+    data.city = city;
+    data.temp_c = temp->as_double(0.0);
+    data.feels_like_c = current->at_or("feels").as_double(data.temp_c);
+    data.humidity = current->at_or("rh").as_int(0);
+    data.wind_kmh = current->at_or("windSpd").as_double(0.0);
+    data.wind_dir_deg = current->contains("windDir") ? current->at_or("windDir").as_int(-1) : -1;
+    data.pressure_hpa = current->at_or("baro").as_double(0.0);
+    data.uv_index = current->contains("uv") ? current->at_or("uv").as_double(-1.0) : -1.0;
+
+    const std::string& daytime = current->at_or("daytime").as_string();
+    data.is_day = (daytime != "n");
+    data.icon = MapMsnWeatherIcon(current->at_or("symbol").as_string(),
+                                  current->at_or("icon").as_int(-1),
+                                  data.is_day);
+
+    std::wstring cap = Utf8ToWide(current->at_or("cap").as_string());
+    if (cap.empty()) cap = Utf8ToWide(current->at_or("pvdrCap").as_string());
+    data.condition_text = cap.empty() ? L"未知" : std::move(cap);
+
+    const int cur_hour = ParseIsoHour(current->at_or("created").as_string());
+
+    if (const auto* forecast = w0.get("forecast"); forecast && forecast->is_object()) {
+        if (const auto* days_val = forecast->get("days"); days_val && days_val->is_array()) {
+            const auto& days = *days_val->as_array();
+            for (size_t i = 0; i < days.size() && i < 7; ++i) {
+                const auto& day_obj = days[i];
+                if (!day_obj.is_object()) continue;
+                const auto* daily = day_obj.get("daily");
+                if (!daily || !daily->is_object()) continue;
+                const auto* lo = daily->get("tempLo");
+                const auto* hi = daily->get("tempHi");
+                if (!lo || !hi || !lo->is_number() || !hi->is_number()) continue;
+
+                DailyPoint dp;
+                dp.min_c = lo->as_double(0.0);
+                dp.max_c = hi->as_double(0.0);
+                if (ParseIsoDate(daily->at_or("valid").as_string(), dp.year, dp.month, dp.day)) {
+                    dp.weekday = DayOfWeek(dp.year, dp.month, dp.day);
+                }
+
+                std::string sym = daily->at_or("symbol").as_string();
+                int ic = daily->at_or("icon").as_int(-1);
+                dp.icon = MapMsnWeatherIcon(sym, ic, true);
+
+                std::wstring dcap = Utf8ToWide(daily->at_or("pvdrCap").as_string());
+                if (dcap.empty()) {
+                    if (const auto* dsub = daily->get("day"); dsub && dsub->is_object()) {
+                        dcap = Utf8ToWide(dsub->at_or("cap").as_string());
+                    }
+                }
+                dp.text = std::move(dcap);
+
+                int p = daily->contains("precip") ? daily->at_or("precip").as_int(-1) : -1;
+                if (const auto* dsub = daily->get("day"); dsub && dsub->is_object() && dsub->contains("precip")) {
+                    p = std::max(p, dsub->at_or("precip").as_int(-1));
+                }
+                if (const auto* nsub = daily->get("night"); nsub && nsub->is_object() && nsub->contains("precip")) {
+                    p = std::max(p, nsub->at_or("precip").as_int(-1));
+                }
+                dp.precip_prob = p;
+
+                if (i == 0) {
+                    data.temp_min_c = dp.min_c;
+                    data.temp_max_c = dp.max_c;
+                    data.has_daily_range = true;
+                    if (data.uv_index < 0.0 && daily->contains("uv")) {
+                        data.uv_index = daily->at_or("uv").as_double(-1.0);
+                    }
+                    if (const auto* alm = day_obj.get("almanac"); alm && alm->is_object()) {
+                        data.sunrise = ExtractHHMM(alm->at_or("sunrise").as_string());
+                        data.sunset = ExtractHHMM(alm->at_or("sunset").as_string());
+                    }
+                }
+
+                data.daily.push_back(std::move(dp));
+            }
+
+            // Build 24h hourly curve: point 0 = current, then days[0..2].hourly
+            int first_pop = 0;
+            if (!days.empty() && days[0].is_object()) {
+                if (const auto* h0 = days[0].get("hourly"); h0 && h0->is_array() && !h0->as_array()->empty()) {
+                    const auto& item0 = (*h0->as_array())[0];
+                    if (item0.is_object() && item0.contains("precip")) {
+                        first_pop = item0.at_or("precip").as_int(0);
+                    }
+                }
+            }
+            if (cur_hour >= 0) {
+                HourlyPoint hp0;
+                hp0.hour = cur_hour;
+                hp0.temp_c = data.temp_c;
+                hp0.precip_prob = first_pop;
+                hp0.icon = data.icon;
+                data.hourly.push_back(hp0);
+            }
+
+            bool checked_dup = false;
+            for (size_t d = 0; d < days.size() && d < 3 && data.hourly.size() < 24; ++d) {
+                if (!days[d].is_object()) continue;
+                const auto* h_val = days[d].get("hourly");
+                if (!h_val || !h_val->is_array()) continue;
+                for (const auto& item : *h_val->as_array()) {
+                    if (data.hourly.size() >= 24) break;
+                    if (!item.is_object() || !item.contains("temp")) continue;
+                    int hr = ParseIsoHour(item.at_or("valid").as_string());
+                    if (d == 0 && !checked_dup) {
+                        checked_dup = true;
+                        if (cur_hour >= 0 && hr == cur_hour) continue;
+                    }
+                    HourlyPoint hp;
+                    hp.hour = std::max(0, hr);
+                    hp.temp_c = item.at_or("temp").as_double(data.temp_c);
+                    const std::string& sym = item.at_or("symbol").as_string();
+                    bool day_flag = !sym.empty() ? (sym[0] != 'n') : (hp.hour >= 6 && hp.hour < 19);
+                    hp.icon = MapMsnWeatherIcon(sym, item.at_or("icon").as_int(-1), day_flag);
+                    hp.precip_prob = item.contains("precip") ? item.at_or("precip").as_int(-1) : -1;
+                    data.hourly.push_back(hp);
+                }
+            }
+        }
+    }
+
+    out = std::move(data);
+    return true;
+}
+
 bool FetchAutoLocation(GeoLocation& out, std::wstring& error, const std::atomic<bool>* cancel_flag) {
     auto r1 = HttpGet(L"https://ipwho.is/", {}, cancel_flag);
     if (r1.ok() && ParseIpWhoIsResponse(r1.body, out)) {
@@ -382,7 +535,28 @@ WeatherData FetchWeather(const AppConfig& cfg, GeoLocation& cached_auto_loc, boo
         }
     }
 
-    if (cfg.provider == WeatherProvider::QWeather) {
+    if (cfg.provider == WeatherProvider::Msn) {
+        std::wstring query = L"?apikey=0QfOX3Vn51YCzitbLaRkTTBadtWpgTN8NZLW0C1SEM&cm=zh-cn&units=C"
+                             L"&lat=" + FormatCoord(lat, 4) +
+                             L"&lon=" + FormatCoord(lon, 4) +
+                             L"&days=7&includeHourly=true";
+        std::wstring url1 = L"https://assets.msn.com/service/Weather/Overview" + query;
+        auto resp = HttpGet(url1, {}, cancel_flag, true);
+        if (!resp.ok() && !(cancel_flag && cancel_flag->load())) {
+            std::wstring url2 = L"https://api.msn.com/weather/overview" + query;
+            resp = HttpGet(url2, {}, cancel_flag, true);
+        }
+        if (!resp.ok()) {
+            result.error_message = !resp.error.empty() ? resp.error : (L"MSN 请求失败 " + std::to_wstring(resp.status_code));
+            return result;
+        }
+        if (!ParseMsnOverviewResponse(resp.body, city, result)) {
+            result.error_message = L"MSN 数据解析失败";
+            return result;
+        }
+        result.latitude = lat;
+        result.longitude = lon;
+    } else if (cfg.provider == WeatherProvider::QWeather) {
         std::wstring host = NormalizeQWeatherHost(cfg.qweather_host);
         std::wstring key = TrimWide(cfg.qweather_key);
         if (host.empty() || key.empty()) {

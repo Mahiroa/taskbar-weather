@@ -6,7 +6,8 @@
 
 enum class WeatherProvider {
     OpenMeteo = 0,
-    QWeather = 1
+    QWeather = 1,
+    Msn = 2
 };
 
 enum class LocationMode {
@@ -40,7 +41,7 @@ enum class UiTheme {
 };
 
 struct AppConfig {
-    WeatherProvider provider = WeatherProvider::OpenMeteo;
+    WeatherProvider provider = WeatherProvider::Msn;
     LocationMode location_mode = LocationMode::AutoIp;
     std::wstring city_name = L"北京";
     double latitude = 39.9042;

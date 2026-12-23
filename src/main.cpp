@@ -96,7 +96,7 @@ int RunPreviewMode(HINSTANCE hInstance, const std::wstring& out_dir) {
     cfg.city_name = L"北京";
     cfg.latitude = 39.9042;
     cfg.longitude = 116.4074;
-    cfg.provider = WeatherProvider::OpenMeteo;
+    cfg.provider = WeatherProvider::Msn;
     cfg.qweather_host = L"devapi.qweather.com";
     cfg.qweather_key = L"demo-secret-key";
     cfg.monitor_mode = MonitorMode::SecondaryOnly;

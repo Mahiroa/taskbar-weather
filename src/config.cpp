@@ -75,10 +75,17 @@ std::vector<std::wstring> SplitWideList(std::string_view s, char delim) {
 }
 
 const char* ProviderToStr(WeatherProvider p) {
-    return p == WeatherProvider::QWeather ? "qweather" : "open-meteo";
+    switch (p) {
+        case WeatherProvider::QWeather: return "qweather";
+        case WeatherProvider::OpenMeteo: return "open-meteo";
+        case WeatherProvider::Msn:
+        default: return "msn";
+    }
 }
 WeatherProvider StrToProvider(std::string_view s) {
-    return (s == "qweather") ? WeatherProvider::QWeather : WeatherProvider::OpenMeteo;
+    if (s == "qweather") return WeatherProvider::QWeather;
+    if (s == "open-meteo") return WeatherProvider::OpenMeteo;
+    return WeatherProvider::Msn;
 }
 
 const char* LocationModeToStr(LocationMode m) {

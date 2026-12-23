@@ -88,6 +88,7 @@ std::wstring UrlEncodeUtf8(std::wstring_view input);
 
 WeatherCondition MapWmoCodeToZh(int code, bool is_day);
 WeatherCondition MapQWeatherIconCode(int code, bool is_day);
+WeatherIcon MapMsnWeatherIcon(std::string_view symbol, int icon_code, bool is_day);
 
 std::wstring FormatTemp(double temp_c, bool use_fahrenheit, bool with_unit = true);
 std::wstring FormatCoord(double val, int decimals = 4);
