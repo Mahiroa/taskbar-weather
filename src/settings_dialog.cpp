@@ -1250,7 +1250,7 @@ void SettingsDialog::PaintTabDisplay(ID2D1RenderTarget* rt, const Palette& p) {
         }
         renderer_.DrawWeatherIcon(rt, WeatherIcon::PartlyCloudyDay, pill.left + 20.0f, (pill.top + pill.bottom) * 0.5f, 8.5f, light_);
         b->SetColor(p.text1);
-        ui::DrawTextIn(rt, fmts_.Get(num_font_, 11.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD), L"18°",
+        ui::DrawTextIn(rt, fmts_.Get(num_font_, 11.5f, DWRITE_FONT_WEIGHT_REGULAR), L"18°",
                        D2D1::RectF(pill.left + 34.0f, pill.top + 2.0f, pill.right - 6.0f, pill.top + 17.0f), b.Get());
         b->SetColor(p.text2);
         ui::DrawTextIn(rt, fmts_.Get(ui_font_, 9.5f), L"多云",

@@ -86,6 +86,15 @@ int RunPreviewMode(HINSTANCE hInstance, const std::wstring& out_dir) {
     popup.SetData(wd, false);
 
     bool ok = true;
+    {
+        WeatherData widget_wd = wd;
+        widget_wd.temp_c = 17.0;
+        widget_wd.icon = WeatherIcon::Cloudy;
+        ok = ok && renderer.RenderToPng((out_dir + L"\\widget_light.png").c_str(),
+                                        widget_wd, false, VisualStyle::Card, true, 72, 144);
+        ok = ok && renderer.RenderToPng((out_dir + L"\\widget_dark.png").c_str(),
+                                        widget_wd, false, VisualStyle::Card, false, 72, 144);
+    }
     popup.SetTheme(false);
     ok = ok && popup.RenderToPng((out_dir + L"\\popup_dark.png").c_str(), 144, 1200.0f);
     popup.SetTheme(true);

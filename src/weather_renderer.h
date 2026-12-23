@@ -34,6 +34,14 @@ public:
                                bool pressed,
                                UINT dpi);
 
+    bool RenderToPng(const wchar_t* path,
+                     const WeatherData& data,
+                     bool use_fahrenheit,
+                     VisualStyle style,
+                     bool light_theme,
+                     int taskbar_height_px,
+                     UINT dpi);
+
     // Shared resources for the popup / settings UI
     ID2D1Factory* factory() const noexcept { return d2d_factory_.Get(); }
     IDWriteFactory* dwrite() const noexcept { return dwrite_factory_.Get(); }
@@ -48,6 +56,15 @@ public:
                          bool light_theme) const;
 
 private:
+    void DrawWidget(ID2D1RenderTarget* rt,
+                    float w_dip,
+                    float h_dip,
+                    const WeatherData& data,
+                    bool use_fahrenheit,
+                    VisualStyle style,
+                    bool light_theme,
+                    bool hovered,
+                    bool pressed) const;
     void DrawCloud(ID2D1RenderTarget* rt, float cx, float cy, float r, D2D1_COLOR_F fill, D2D1_COLOR_F edge) const;
     void DrawSun(ID2D1RenderTarget* rt, float cx, float cy, float r) const;
     void DrawMoon(ID2D1RenderTarget* rt, float cx, float cy, float r, bool light_theme) const;

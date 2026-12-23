@@ -1,5 +1,7 @@
 #include "weather_renderer.h"
 
+#include "ui_common.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -54,9 +56,11 @@ bool WeatherRenderer::Initialize() {
     dc_rt_->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
     dc_rt_->SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
 
+    const std::wstring temp_font = ui::PickFontFamily(
+        dwrite_factory_.Get(), {L"Segoe UI Variable Text", L"Segoe UI"});
     hr = dwrite_factory_->CreateTextFormat(
-        L"Microsoft YaHei UI", nullptr,
-        DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+        temp_font.c_str(), nullptr,
+        DWRITE_FONT_WEIGHT_REGULAR, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
         12.5f, L"zh-CN", temp_format_.GetAddressOf());
     if (FAILED(hr)) return false;
 
@@ -108,8 +112,8 @@ SIZE WeatherRenderer::MeasureWidgetSize(const WeatherData& data,
         }
     }
 
-    // Left padding (10) + icon (24) + gap (8) + text + right padding (12)
-    float w_dip = std::clamp(10.0f + 24.0f + 8.0f + text_w + 12.0f, 92.0f, 168.0f);
+    // Left padding (10) + icon (32) + gap (6) + text + right padding (12)
+    float w_dip = std::clamp(48.0f + text_w + 12.0f, 102.0f, 180.0f);
     return SIZE{
         static_cast<LONG>(std::ceil(w_dip * scale)),
         static_cast<LONG>(std::ceil(h_dip * scale))
@@ -264,6 +268,96 @@ void WeatherRenderer::DrawWeatherIcon(ID2D1RenderTarget* rt,
     }
 }
 
+void WeatherRenderer::DrawWidget(ID2D1RenderTarget* rt,
+                                 float w_dip,
+                                 float h_dip,
+                                 const WeatherData& data,
+                                 bool use_fahrenheit,
+                                 VisualStyle style,
+                                 bool light_theme,
+                                 bool hovered,
+                                 bool pressed) const {
+    rt->Clear(D2D1::ColorF(0, 0, 0, 0));
+
+    // Background pill (always alpha >= 1/255 so layered hit-testing catches clicks everywhere)
+    D2D1_ROUNDED_RECT pill = D2D1::RoundedRect(
+        D2D1::RectF(0.5f, 0.5f, w_dip - 0.5f, h_dip - 0.5f),
+        6.0f, 6.0f);
+
+    D2D1_COLOR_F bg{};
+    D2D1_COLOR_F border{};
+    bool draw_border = false;
+
+    if (style == VisualStyle::Card) {
+        draw_border = true;
+        if (light_theme) {
+            if (pressed) bg = ColorRGBA(255, 255, 255, 0.78f);
+            else if (hovered) bg = ColorRGBA(255, 255, 255, 0.64f);
+            else bg = ColorRGBA(240, 236, 228, 0.44f);
+            border = ColorRGBA(0, 0, 0, hovered ? 0.10f : 0.06f);
+        } else {
+            if (pressed) bg = ColorRGBA(255, 255, 255, 0.22f);
+            else if (hovered) bg = ColorRGBA(255, 255, 255, 0.16f);
+            else bg = ColorRGBA(255, 255, 255, 0.08f);
+            border = ColorRGBA(255, 255, 255, hovered ? 0.14f : 0.08f);
+        }
+    } else {
+        if (light_theme) {
+            if (pressed) bg = ColorRGBA(255, 255, 255, 0.66f);
+            else if (hovered) bg = ColorRGBA(255, 255, 255, 0.48f);
+            else bg = D2D1::ColorF(0, 0, 0, 0.004f);
+            if (hovered || pressed) {
+                draw_border = true;
+                border = ColorRGBA(0, 0, 0, 0.06f);
+            }
+        } else {
+            if (pressed) bg = ColorRGBA(255, 255, 255, 0.18f);
+            else if (hovered) bg = ColorRGBA(255, 255, 255, 0.12f);
+            else bg = D2D1::ColorF(0, 0, 0, 0.004f);
+            if (hovered || pressed) {
+                draw_border = true;
+                border = ColorRGBA(255, 255, 255, 0.10f);
+            }
+        }
+    }
+
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> bg_b, border_b;
+    rt->CreateSolidColorBrush(bg, bg_b.GetAddressOf());
+    rt->FillRoundedRectangle(pill, bg_b.Get());
+    if (draw_border) {
+        rt->CreateSolidColorBrush(border, border_b.GetAddressOf());
+        rt->DrawRoundedRectangle(pill, border_b.Get(), 0.8f);
+    }
+
+    // Vector weather icon on the left
+    const float icon_r = std::min(17.0f, h_dip * 0.44f);
+    DrawWeatherIcon(rt, data.valid ? data.icon : WeatherIcon::PartlyCloudyDay,
+                    26.0f, h_dip * 0.5f, icon_r, light_theme);
+
+    // Two-line text on the right
+    std::wstring line1, line2;
+    GetWidgetStrings(data, use_fahrenheit, line1, line2);
+
+    D2D1_COLOR_F primary_ink = light_theme ? ColorRGBA(28, 28, 28) : ColorRGBA(246, 246, 246);
+    D2D1_COLOR_F secondary_ink = light_theme ? ColorRGBA(84, 84, 84) : ColorRGBA(200, 206, 214);
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> p_brush, s_brush;
+    rt->CreateSolidColorBrush(primary_ink, p_brush.GetAddressOf());
+    rt->CreateSolidColorBrush(secondary_ink, s_brush.GetAddressOf());
+
+    const float text_left = 48.0f;
+    const float text_right = w_dip - 8.0f;
+    const float mid_y = h_dip * 0.5f;
+
+    rt->DrawText(line1.c_str(), static_cast<UINT32>(line1.size()),
+                 temp_format_.Get(),
+                 D2D1::RectF(text_left, mid_y - 16.5f, text_right, mid_y - 0.5f),
+                 p_brush.Get());
+    rt->DrawText(line2.c_str(), static_cast<UINT32>(line2.size()),
+                 cond_format_.Get(),
+                 D2D1::RectF(text_left, mid_y + 0.75f, text_right, mid_y + 16.25f),
+                 s_brush.Get());
+}
+
 bool WeatherRenderer::RenderToLayeredWindow(HWND hwnd,
                                             POINT screen_pos,
                                             SIZE size_px,
@@ -277,32 +371,11 @@ bool WeatherRenderer::RenderToLayeredWindow(HWND hwnd,
     if (!initialized_ && !Initialize()) return false;
     if (size_px.cx <= 0 || size_px.cy <= 0) return false;
 
-    HDC screen_dc = GetDC(nullptr);
-    HDC mem_dc = CreateCompatibleDC(screen_dc);
-    if (!mem_dc) {
-        ReleaseDC(nullptr, screen_dc);
-        return false;
-    }
-
-    BITMAPINFO bmi{};
-    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bmi.bmiHeader.biWidth = size_px.cx;
-    bmi.bmiHeader.biHeight = -size_px.cy; // top-down DIB
-    bmi.bmiHeader.biPlanes = 1;
-    bmi.bmiHeader.biBitCount = 32;
-    bmi.bmiHeader.biCompression = BI_RGB;
-
-    void* bits = nullptr;
-    HBITMAP dib = CreateDIBSection(mem_dc, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
-    if (!dib) {
-        DeleteDC(mem_dc);
-        ReleaseDC(nullptr, screen_dc);
-        return false;
-    }
-    HGDIOBJ old_bmp = SelectObject(mem_dc, dib);
+    ui::Surface surface;
+    if (!surface.Ensure(size_px.cx, size_px.cy)) return false;
 
     RECT bind_rc{0, 0, size_px.cx, size_px.cy};
-    HRESULT hr = dc_rt_->BindDC(mem_dc, &bind_rc);
+    HRESULT hr = dc_rt_->BindDC(surface.dc(), &bind_rc);
     if (SUCCEEDED(hr)) {
         const float eff_dpi = static_cast<float>(dpi > 0 ? dpi : 96);
         const float scale = eff_dpi / 96.0f;
@@ -311,90 +384,13 @@ bool WeatherRenderer::RenderToLayeredWindow(HWND hwnd,
 
         dc_rt_->SetDpi(eff_dpi, eff_dpi);
         dc_rt_->BeginDraw();
-        dc_rt_->Clear(D2D1::ColorF(0, 0, 0, 0));
-
-        // Background pill (always alpha >= 1/255 so layered hit-testing catches clicks everywhere)
-        D2D1_ROUNDED_RECT pill = D2D1::RoundedRect(
-            D2D1::RectF(0.5f, 0.5f, w_dip - 0.5f, h_dip - 0.5f),
-            6.0f, 6.0f);
-
-        D2D1_COLOR_F bg{};
-        D2D1_COLOR_F border{};
-        bool draw_border = false;
-
-        if (style == VisualStyle::Card) {
-            draw_border = true;
-            if (light_theme) {
-                if (pressed) bg = ColorRGBA(255, 255, 255, 0.78f);
-                else if (hovered) bg = ColorRGBA(255, 255, 255, 0.64f);
-                else bg = ColorRGBA(240, 236, 228, 0.44f);
-                border = ColorRGBA(0, 0, 0, hovered ? 0.10f : 0.06f);
-            } else {
-                if (pressed) bg = ColorRGBA(255, 255, 255, 0.22f);
-                else if (hovered) bg = ColorRGBA(255, 255, 255, 0.16f);
-                else bg = ColorRGBA(255, 255, 255, 0.08f);
-                border = ColorRGBA(255, 255, 255, hovered ? 0.14f : 0.08f);
-            }
-        } else {
-            if (light_theme) {
-                if (pressed) bg = ColorRGBA(255, 255, 255, 0.66f);
-                else if (hovered) bg = ColorRGBA(255, 255, 255, 0.48f);
-                else bg = D2D1::ColorF(0, 0, 0, 0.004f);
-                if (hovered || pressed) {
-                    draw_border = true;
-                    border = ColorRGBA(0, 0, 0, 0.06f);
-                }
-            } else {
-                if (pressed) bg = ColorRGBA(255, 255, 255, 0.18f);
-                else if (hovered) bg = ColorRGBA(255, 255, 255, 0.12f);
-                else bg = D2D1::ColorF(0, 0, 0, 0.004f);
-                if (hovered || pressed) {
-                    draw_border = true;
-                    border = ColorRGBA(255, 255, 255, 0.10f);
-                }
-            }
-        }
-
-        Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> bg_b, border_b;
-        dc_rt_->CreateSolidColorBrush(bg, bg_b.GetAddressOf());
-        dc_rt_->FillRoundedRectangle(pill, bg_b.Get());
-        if (draw_border) {
-            dc_rt_->CreateSolidColorBrush(border, border_b.GetAddressOf());
-            dc_rt_->DrawRoundedRectangle(pill, border_b.Get(), 0.8f);
-        }
-
-        // Vector weather icon on the left
-        DrawWeatherIcon(dc_rt_.Get(), data.valid ? data.icon : WeatherIcon::PartlyCloudyDay,
-                        21.0f, h_dip * 0.5f, 10.5f, light_theme);
-
-        // Two-line text on the right
-        std::wstring line1, line2;
-        GetWidgetStrings(data, use_fahrenheit, line1, line2);
-
-        D2D1_COLOR_F primary_ink = light_theme ? ColorRGBA(28, 28, 28) : ColorRGBA(246, 246, 246);
-        D2D1_COLOR_F secondary_ink = light_theme ? ColorRGBA(84, 84, 84) : ColorRGBA(200, 206, 214);
-        Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> p_brush, s_brush;
-        dc_rt_->CreateSolidColorBrush(primary_ink, p_brush.GetAddressOf());
-        dc_rt_->CreateSolidColorBrush(secondary_ink, s_brush.GetAddressOf());
-
-        const float text_left = 38.0f;
-        const float text_right = w_dip - 8.0f;
-        const float mid_y = h_dip * 0.5f;
-
-        dc_rt_->DrawText(line1.c_str(), static_cast<UINT32>(line1.size()),
-                         temp_format_.Get(),
-                         D2D1::RectF(text_left, mid_y - 15.0f, text_right, mid_y + 1.0f),
-                         p_brush.Get());
-        dc_rt_->DrawText(line2.c_str(), static_cast<UINT32>(line2.size()),
-                         cond_format_.Get(),
-                         D2D1::RectF(text_left, mid_y - 1.0f, text_right, mid_y + 14.5f),
-                         s_brush.Get());
-
+        DrawWidget(dc_rt_.Get(), w_dip, h_dip, data, use_fahrenheit, style, light_theme, hovered, pressed);
         hr = dc_rt_->EndDraw();
     }
 
     bool ok = false;
     if (SUCCEEDED(hr)) {
+        HDC screen_dc = GetDC(nullptr);
         POINT src_pt{0, 0};
         BLENDFUNCTION blend{};
         blend.BlendOp = AC_SRC_OVER;
@@ -402,12 +398,41 @@ bool WeatherRenderer::RenderToLayeredWindow(HWND hwnd,
         blend.SourceConstantAlpha = 255;
         blend.AlphaFormat = AC_SRC_ALPHA;
 
-        ok = UpdateLayeredWindow(hwnd, screen_dc, &screen_pos, &size_px, mem_dc, &src_pt, 0, &blend, ULW_ALPHA) != FALSE;
+        ok = UpdateLayeredWindow(hwnd, screen_dc, &screen_pos, &size_px, surface.dc(), &src_pt, 0, &blend, ULW_ALPHA) != FALSE;
+        ReleaseDC(nullptr, screen_dc);
     }
 
-    SelectObject(mem_dc, old_bmp);
-    DeleteObject(dib);
-    DeleteDC(mem_dc);
-    ReleaseDC(nullptr, screen_dc);
     return ok;
+}
+
+bool WeatherRenderer::RenderToPng(const wchar_t* path,
+                                  const WeatherData& data,
+                                  bool use_fahrenheit,
+                                  VisualStyle style,
+                                  bool light_theme,
+                                  int taskbar_height_px,
+                                  UINT dpi) {
+    if (!initialized_ && !Initialize()) return false;
+    SIZE size_px = MeasureWidgetSize(data, use_fahrenheit, taskbar_height_px, dpi);
+    if (size_px.cx <= 0 || size_px.cy <= 0) return false;
+
+    ui::Surface surface;
+    if (!surface.Ensure(size_px.cx, size_px.cy)) return false;
+
+    RECT bind_rc{0, 0, size_px.cx, size_px.cy};
+    HRESULT hr = dc_rt_->BindDC(surface.dc(), &bind_rc);
+    if (FAILED(hr)) return false;
+
+    const float eff_dpi = static_cast<float>(dpi > 0 ? dpi : 96);
+    const float scale = eff_dpi / 96.0f;
+    const float w_dip = size_px.cx / scale;
+    const float h_dip = size_px.cy / scale;
+
+    dc_rt_->SetDpi(eff_dpi, eff_dpi);
+    dc_rt_->BeginDraw();
+    DrawWidget(dc_rt_.Get(), w_dip, h_dip, data, use_fahrenheit, style, light_theme, false, false);
+    hr = dc_rt_->EndDraw();
+    if (FAILED(hr)) return false;
+
+    return ui::SaveBgraToPng(path, surface.bits(), size_px.cx, size_px.cy, true);
 }
