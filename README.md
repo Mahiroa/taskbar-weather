@@ -49,7 +49,7 @@ Windows 11 自带的任务栏天气依赖 **Widgets（小组件）+ WebView2** �
 因此诞生了 **TaskbarWeather**：**纯粹为了替换 Windows 原生高开销、卡顿的小组件天气功能**，让你关掉系统小组件后，依然拥有丝滑、干净、几乎零开销且真正懂多显示器的任务栏天气体验——纯 **C++20 + Direct2D** 原生打造，没有 WebView2、没有资讯流广告、只有即悬即开的天气。
 
 <div align="center">
-  <img src="docs/assets/promo-themes.jpg" alt="日夜双主题与悬停天气详情弹窗实机合成海报" width="100%" />
+  <img src="docs/assets/promo-themes-popups.jpg" alt="日夜双主题与悬停天气详情弹窗实机合成海报" width="100%" />
   <sub><em>昼夜双主题实机弹窗展示 · 24 小时平滑温度曲线 · 7 日温差范围条 · 自动适配 Windows 11 浅色 / 深色系统外观</em></sub>
 </div>
 
@@ -79,18 +79,7 @@ Windows 11 自带的任务栏天气依赖 **Widgets（小组件）+ WebView2** �
 
 以下均为 `TaskbarWeather.exe --preview` 直接由 **Direct2D 离屏渲染**导出的真实高 DPI 界面截图。
 
-### 悬停天气详情弹窗（深色 / 浅色）
-
-<table>
-  <tr>
-    <th align="center">深色主题（Dark）</th>
-    <th align="center">浅色主题（Light）</th>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/assets/screenshots/popup_dark.png" alt="深色天气详情弹窗" width="360" /></td>
-    <td align="center"><img src="docs/assets/screenshots/popup_light.png" alt="浅色天气详情弹窗" width="360" /></td>
-  </tr>
-</table>
+> 悬停天气详情弹窗（浅色 / 深色双主题）已合成展示在上方主题视觉海报中，也可直接查看原始无损截图：[浅色弹窗原图](docs/assets/screenshots/popup_light.png) · [深色弹窗原图](docs/assets/screenshots/popup_dark.png)。
 
 ### 原生 Direct2D 设置窗口
 

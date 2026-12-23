@@ -49,7 +49,7 @@ Windows 11's built-in taskbar weather runs on **Widgets + WebView2**:
 **TaskbarWeather** was created specifically to **replace Windows' heavy, laggy native Widgets weather feature**. Turn off Windows Widgets and enjoy an instant, ad-free, multi-monitor-friendly taskbar weather widget built in pure **C++20 + Direct2D** — only a few MB of RAM, 0.0% idle CPU.
 
 <div align="center">
-  <img src="docs/assets/promo-themes.jpg" alt="Day and Night Themes with Real Hover Weather Popups" width="100%" />
+  <img src="docs/assets/promo-themes-popups.jpg" alt="Day and Night Themes with Real Hover Weather Popups" width="100%" />
   <sub><em>Real Light &amp; Dark Hover Popups · 24-Hour Temperature Spline · 7-Day Range Bars · Follows Windows 11 System Theme</em></sub>
 </div>
 
@@ -79,18 +79,7 @@ Windows 11's built-in taskbar weather runs on **Widgets + WebView2**:
 
 All UI screenshots below are real high-DPI renders exported directly by `TaskbarWeather.exe --preview` using **Direct2D**.
 
-### Hover Weather Popup (Dark / Light)
-
-<table>
-  <tr>
-    <th align="center">Dark Theme</th>
-    <th align="center">Light Theme</th>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/assets/screenshots/popup_dark.png" alt="Dark weather popup" width="360" /></td>
-    <td align="center"><img src="docs/assets/screenshots/popup_light.png" alt="Light weather popup" width="360" /></td>
-  </tr>
-</table>
+> The Light & Dark hover weather popups are showcased together in the day/night theme banner above. Raw lossless PNGs are also available: [Light popup](docs/assets/screenshots/popup_light.png) · [Dark popup](docs/assets/screenshots/popup_dark.png).
 
 ### Native Direct2D Settings Window
 
