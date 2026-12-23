@@ -1,0 +1,4 @@
+#include <windows.h>
+
+// Keep this resource file strictly ASCII to avoid rc.exe codepage issues.
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "app.manifest"

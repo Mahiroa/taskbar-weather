@@ -1,0 +1,12 @@
+build/
+out/
+.vs/
+.cache/
+*.exe
+*.obj
+*.pdb
+*.lib
+*.ilk
+*.res
+config.ini
+portable.mode
